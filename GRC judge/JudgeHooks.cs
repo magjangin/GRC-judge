@@ -1,4 +1,6 @@
 using System;
+using System.Collections.Concurrent;
+using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
 using MelonLoader;
@@ -27,9 +29,66 @@ namespace GRC_judge
             MelonLogger.Msg($"판정 조작: {(enable ? "활성화" : "비활성화")} {(forcedGrade.HasValue ? $"(강제: {forcedGrade.Value})" : "")}");
         }
 
-        // JudgeType Enum 타입 캐시 (현재 사용되지 않음)
-        // private static Type judgeTypeEnum = null;
-        // private static object perfectJudgeType = null;
+        private static readonly ConcurrentDictionary<(Type, string), FieldInfo> FieldCache = new ConcurrentDictionary<(Type, string), FieldInfo>();
+        private static readonly ConcurrentDictionary<(Type, string), PropertyInfo> PropertyCache = new ConcurrentDictionary<(Type, string), PropertyInfo>();
+        private static readonly ConcurrentDictionary<Type, FieldInfo[]> AllFieldsCache = new ConcurrentDictionary<Type, FieldInfo[]>();
+        private static readonly ConcurrentDictionary<(Type, JudgeGrade, bool), object> EnumTargetCache = new ConcurrentDictionary<(Type, JudgeGrade, bool), object>();
+
+        private static FieldInfo GetCachedField(Type type, string name) =>
+            FieldCache.GetOrAdd((type, name), key => key.Item1.GetField(key.Item2, BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance));
+
+        private static PropertyInfo GetCachedProperty(Type type, string name) =>
+            PropertyCache.GetOrAdd((type, name), key => key.Item1.GetProperty(key.Item2, BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance));
+
+        private static FieldInfo[] GetCachedAllFields(Type type) =>
+            AllFieldsCache.GetOrAdd(type, t => t.GetFields(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance));
+
+        private static object GetCachedEnumTarget(Type enumType, JudgeGrade grade, bool allowPartial)
+        {
+            return EnumTargetCache.GetOrAdd((enumType, grade, allowPartial), key =>
+            {
+                Array enumValues = Enum.GetValues(key.Item1);
+                string targetName = key.Item2.ToString().ToUpperInvariant();
+                if (!key.Item3)
+                {
+                    foreach (var enumVal in enumValues)
+                    {
+                        if (enumVal.ToString().ToUpperInvariant() == targetName) return enumVal;
+                    }
+                    return null;
+                }
+
+                string[] possibleNames =
+                {
+                    targetName,
+                    targetName + "_JUDGE",
+                    "JUDGE_" + targetName,
+                    targetName + "_TYPE",
+                    "TYPE_" + targetName,
+                    "E_" + targetName,
+                    targetName + "_E",
+                    "ENUM_" + targetName,
+                    targetName + "_ENUM"
+                };
+
+                foreach (var enumVal in enumValues)
+                {
+                    string enumName = enumVal.ToString().ToUpperInvariant();
+                    foreach (var possibleName in possibleNames)
+                    {
+                        if (enumName == possibleName || enumName.Contains(possibleName) || possibleName.Contains(enumName))
+                            return enumVal;
+                    }
+                }
+                foreach (var enumVal in enumValues)
+                {
+                    string enumName = enumVal.ToString().ToUpperInvariant();
+                    if (enumName.Contains(targetName) || targetName.Contains(enumName))
+                        return enumVal;
+                }
+                return null;
+            });
+        }
 
         /// <summary>
         /// 판정 메서드 Prefix 후킹 (OnJudgeParam의 judgeType 조작)
@@ -57,27 +116,13 @@ namespace GRC_judge
                                     continue;
                                 }
                                 
-                                // judgeType 필드 찾기
-                                FieldInfo judgeTypeField = argType.GetField("judgeType", BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance);
-                                if (judgeTypeField != null)
+                                FieldInfo judgeTypeField = GetCachedField(argType, "judgeType");
+                                if (judgeTypeField != null && judgeTypeField.FieldType.IsEnum)
                                 {
-                                    // JudgeType Enum 타입 가져오기
-                                    Type judgeTypeEnumType = judgeTypeField.FieldType;
-                                    
-                                    // PERFECT 값 찾기
-                                    if (judgeTypeEnumType.IsEnum)
+                                    object targetVal = GetCachedEnumTarget(judgeTypeField.FieldType, forcedJudgeGrade.Value, allowPartial: false);
+                                    if (targetVal != null)
                                     {
-                                        Array enumValues = Enum.GetValues(judgeTypeEnumType);
-                                        string targetName = forcedJudgeGrade.Value.ToString().ToUpper();
-                                        
-                                        foreach (var enumVal in enumValues)
-                                        {
-                                            if (enumVal.ToString().ToUpper() == targetName)
-                                            {
-                                                judgeTypeField.SetValue(arg, enumVal);
-                                                break;
-                                            }
-                                        }
+                                        judgeTypeField.SetValue(arg, targetVal);
                                     }
                                 }
                             }
@@ -111,19 +156,10 @@ namespace GRC_judge
                         {
                             try
                             {
-                                Array enumValues = Enum.GetValues(returnType);
-                                string targetName = forcedJudgeGrade.Value.ToString().ToUpper();
-                                
-                                foreach (var enumVal in enumValues)
+                                object targetVal = GetCachedEnumTarget(returnType, forcedJudgeGrade.Value, allowPartial: true);
+                                if (targetVal != null)
                                 {
-                                    string enumName = enumVal.ToString().ToUpper();
-                                    if (enumName.Equals(targetName, StringComparison.OrdinalIgnoreCase) || 
-                                        enumName.Contains(targetName) || 
-                                        targetName.Contains(enumName))
-                                    {
-                                        __result = enumVal;
-                                        break;
-                                    }
+                                    __result = targetVal;
                                 }
                             }
                             catch (Exception ex)
@@ -141,8 +177,8 @@ namespace GRC_judge
                         else if (__result != null)
                         {
                             Type resultObjType = __result.GetType();
-                            FieldInfo[] fields = resultObjType.GetFields(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance);
-                            
+                            FieldInfo[] fields = GetCachedAllFields(resultObjType);
+
                             foreach (var field in fields)
                             {
                                 if (field.FieldType.IsEnum || field.FieldType == typeof(int))
@@ -151,15 +187,10 @@ namespace GRC_judge
                                     {
                                         if (field.FieldType.IsEnum)
                                         {
-                                            Array enumValues = Enum.GetValues(field.FieldType);
-                                            string targetName = forcedJudgeGrade.Value.ToString().ToUpper();
-                                            foreach (var enumVal in enumValues)
+                                            object targetVal = GetCachedEnumTarget(field.FieldType, forcedJudgeGrade.Value, allowPartial: true);
+                                            if (targetVal != null)
                                             {
-                                                if (enumVal.ToString().ToUpper().Contains(targetName))
-                                                {
-                                                    field.SetValue(__result, enumVal);
-                                                    break;
-                                                }
+                                                field.SetValue(__result, targetVal);
                                             }
                                         }
                                         else if (field.FieldType == typeof(int))
@@ -260,7 +291,7 @@ namespace GRC_judge
             // Field 검색
             foreach (var fieldName in possibleFields)
             {
-                FieldInfo field = resultType.GetField(fieldName, BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance);
+                FieldInfo field = GetCachedField(resultType, fieldName);
                 if (field != null)
                 {
                     object value = field.GetValue(result);
@@ -275,7 +306,7 @@ namespace GRC_judge
             // Property 검색
             foreach (var propName in possibleFields)
             {
-                PropertyInfo prop = resultType.GetProperty(propName, BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance);
+                PropertyInfo prop = GetCachedProperty(resultType, propName);
                 if (prop != null)
                 {
                     object value = prop.GetValue(result);
@@ -331,7 +362,7 @@ namespace GRC_judge
             
             foreach (var fieldName in possibleFields)
             {
-                FieldInfo field = resultType.GetField(fieldName, BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance);
+                FieldInfo field = GetCachedField(resultType, fieldName);
                 if (field != null)
                 {
                     object value = field.GetValue(result);
@@ -339,7 +370,7 @@ namespace GRC_judge
                     if (value is float floatValue) return (int)floatValue;
                 }
 
-                PropertyInfo prop = resultType.GetProperty(fieldName, BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance);
+                PropertyInfo prop = GetCachedProperty(resultType, fieldName);
                 if (prop != null)
                 {
                     object value = prop.GetValue(result);
@@ -360,14 +391,14 @@ namespace GRC_judge
             
             foreach (var fieldName in possibleFields)
             {
-                FieldInfo field = resultType.GetField(fieldName, BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance);
+                FieldInfo field = GetCachedField(resultType, fieldName);
                 if (field != null)
                 {
                     object value = field.GetValue(result);
                     if (value is bool boolValue) return boolValue;
                 }
 
-                PropertyInfo prop = resultType.GetProperty(fieldName, BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance);
+                PropertyInfo prop = GetCachedProperty(resultType, fieldName);
                 if (prop != null)
                 {
                     object value = prop.GetValue(result);
@@ -390,7 +421,7 @@ namespace GRC_judge
             
             foreach (var fieldName in possibleTypeFields)
             {
-                FieldInfo field = onJudgeParamType.GetField(fieldName, BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance);
+                FieldInfo field = GetCachedField(onJudgeParamType, fieldName);
                 if (field != null)
                 {
                     try
@@ -409,7 +440,7 @@ namespace GRC_judge
                     catch { }
                 }
                 
-                PropertyInfo prop = onJudgeParamType.GetProperty(fieldName, BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance);
+                PropertyInfo prop = GetCachedProperty(onJudgeParamType, fieldName);
                 if (prop != null && prop.CanRead)
                 {
                     try
@@ -497,57 +528,18 @@ namespace GRC_judge
                     
                     foreach (var fieldName in possibleFieldNames)
                     {
-                        FieldInfo field = onJudgeParamType.GetField(fieldName, BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance);
+                        FieldInfo field = GetCachedField(onJudgeParamType, fieldName);
                         if (field != null)
                         {
                             Type fieldType = field.FieldType;
-                            
+
                             if (fieldType.IsEnum)
                             {
-                                Array enumValues = Enum.GetValues(fieldType);
-                                string targetName = forcedJudgeGrade.Value.ToString().ToUpper();
-                                
-                                string[] possibleNames = {
-                                    targetName,
-                                    targetName + "_JUDGE",
-                                    "JUDGE_" + targetName,
-                                    targetName + "_TYPE",
-                                    "TYPE_" + targetName,
-                                    "E_" + targetName,
-                                    targetName + "_E",
-                                    "ENUM_" + targetName,
-                                    targetName + "_ENUM"
-                                };
-                                
-                                foreach (var enumVal in enumValues)
+                                object targetVal = GetCachedEnumTarget(fieldType, forcedJudgeGrade.Value, allowPartial: true);
+                                if (targetVal != null)
                                 {
-                                    string enumName = enumVal.ToString().ToUpper();
-                                    
-                                    foreach (var possibleName in possibleNames)
-                                    {
-                                        if (enumName == possibleName || enumName.Contains(possibleName) || possibleName.Contains(enumName))
-                                        {
-                                            field.SetValue(onJudgeParam, enumVal);
-                                            manipulationSuccess = true;
-                                            break;
-                                        }
-                                    }
-                                    if (manipulationSuccess) break;
-                                }
-                                
-                                // 정확히 일치하지 않으면 부분 일치로 시도
-                                if (!manipulationSuccess)
-                                {
-                                    foreach (var enumVal in enumValues)
-                                    {
-                                        string enumName = enumVal.ToString().ToUpper();
-                                        if (enumName.Contains(targetName) || targetName.Contains(enumName))
-                                        {
-                                            field.SetValue(onJudgeParam, enumVal);
-                                            manipulationSuccess = true;
-                                            break;
-                                        }
-                                    }
+                                    field.SetValue(onJudgeParam, targetVal);
+                                    manipulationSuccess = true;
                                 }
                             }
                             else if (fieldType == typeof(int))
@@ -556,35 +548,28 @@ namespace GRC_judge
                                 field.SetValue(onJudgeParam, judgeValue);
                                 manipulationSuccess = true;
                             }
-                            
+
                             if (manipulationSuccess) break;
                         }
                     }
-                    
+
                     // 2. 프로퍼티에서도 조작 시도
                     if (!manipulationSuccess)
                     {
                         foreach (var propName in possibleFieldNames)
                         {
-                            PropertyInfo prop = onJudgeParamType.GetProperty(propName, BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance);
+                            PropertyInfo prop = GetCachedProperty(onJudgeParamType, propName);
                             if (prop != null && prop.CanWrite)
                             {
                                 Type propType = prop.PropertyType;
-                                
+
                                 if (propType.IsEnum)
                                 {
-                                    Array enumValues = Enum.GetValues(propType);
-                                    string targetName = forcedJudgeGrade.Value.ToString().ToUpper();
-                                    
-                                    foreach (var enumVal in enumValues)
+                                    object targetVal = GetCachedEnumTarget(propType, forcedJudgeGrade.Value, allowPartial: true);
+                                    if (targetVal != null)
                                     {
-                                        string enumName = enumVal.ToString().ToUpper();
-                                        if (enumName.Contains(targetName) || targetName.Contains(enumName))
-                                        {
-                                            prop.SetValue(onJudgeParam, enumVal);
-                                            manipulationSuccess = true;
-                                            break;
-                                        }
+                                        prop.SetValue(onJudgeParam, targetVal);
+                                        manipulationSuccess = true;
                                     }
                                 }
                                 else if (propType == typeof(int))
@@ -640,25 +625,18 @@ namespace GRC_judge
                 // Postfix에서도 다시 조작 시도 (Prefix에서 실패했을 경우를 대비)
                 if (enableJudgeManipulation && forcedJudgeGrade.HasValue)
                 {
-                    FieldInfo[] fields = paramObjType.GetFields(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance);
-                    string targetName = forcedJudgeGrade.Value.ToString().ToUpper();
-                    
+                    FieldInfo[] fields = GetCachedAllFields(paramObjType);
+
                     foreach (var field in fields)
                     {
                         if (field.FieldType.IsEnum)
                         {
                             try
                             {
-                                Array enumValues = Enum.GetValues(field.FieldType);
-                                
-                                foreach (var enumVal in enumValues)
+                                object targetVal = GetCachedEnumTarget(field.FieldType, forcedJudgeGrade.Value, allowPartial: true);
+                                if (targetVal != null)
                                 {
-                                    string enumName = enumVal.ToString().ToUpper();
-                                    if (enumName.Contains(targetName) || targetName.Contains(enumName))
-                                    {
-                                        field.SetValue(onJudgeParam, enumVal);
-                                        break;
-                                    }
+                                    field.SetValue(onJudgeParam, targetVal);
                                 }
                             }
                             catch { }
@@ -669,7 +647,7 @@ namespace GRC_judge
                 Type paramType = onJudgeParam.GetType();
                 
                 // judgeType 필드에서 판정 등급 추출
-                FieldInfo judgeTypeField = paramType.GetField("judgeType", BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance);
+                FieldInfo judgeTypeField = GetCachedField(paramType, "judgeType");
                 if (judgeTypeField != null)
                 {
                     object judgeTypeValue = judgeTypeField.GetValue(onJudgeParam);
@@ -684,7 +662,7 @@ namespace GRC_judge
                             bool isEarly = false;
                             
                             // OnJudgeParam에서 시간 관련 필드 찾기
-                            FieldInfo[] fields = paramType.GetFields(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance);
+                            FieldInfo[] fields = GetCachedAllFields(paramType);
                             foreach (var field in fields)
                             {
                                 string fieldName = field.Name.ToLower();
