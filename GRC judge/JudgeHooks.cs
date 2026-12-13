@@ -1,17 +1,14 @@
 using System;
 using System.Collections.Concurrent;
-using System.Collections.Generic;
-using System.Linq;
 using System.Reflection;
 using MelonLoader;
-using HarmonyLib;
 
 namespace GRC_judge
 {
     /// <summary>
     /// 판정 메서드 후킹 클래스
     /// </summary>
-    public static class JudgeHooks
+    public static partial class JudgeHooks
     {
         // 판정 조작 설정
         private static bool enableJudgeManipulation = false;
@@ -106,7 +103,7 @@ namespace GRC_judge
                         if (arg != null)
                         {
                             Type argType = arg.GetType();
-                            
+
                             // OnJudgeParam 타입인지 확인
                             if (argType.Name == "OnJudgeParam" || argType.FullName.Contains("OnJudgeParam"))
                             {
@@ -115,7 +112,7 @@ namespace GRC_judge
                                 {
                                     continue;
                                 }
-                                
+
                                 FieldInfo judgeTypeField = GetCachedField(argType, "judgeType");
                                 if (judgeTypeField != null && judgeTypeField.FieldType.IsEnum)
                                 {
@@ -150,7 +147,7 @@ namespace GRC_judge
                     if (method != null)
                     {
                         Type returnType = method.ReturnType;
-                        
+
                         // Enum 타입인 경우
                         if (returnType.IsEnum)
                         {
@@ -210,18 +207,18 @@ namespace GRC_judge
                 if (__result == null) return;
 
                 Type resultType = __result.GetType();
-                
+
                 // 판정 등급 추출
                 JudgeGrade? grade = ExtractJudgeGrade(__result, resultType);
-                
+
                 if (grade.HasValue)
                 {
                     int timeDifference = ExtractTimeDifference(__result, resultType);
                     bool isEarly = ExtractIsEarly(__result, resultType);
-                    
+
                     JudgeResult result = new JudgeResult(grade.Value, timeDifference, isEarly);
                     GRCJudgeMod.GetStatistics().AddJudge(result);
-                    
+
                     MelonLogger.Msg($"[판정] {grade.Value}, 차이: {timeDifference} 샘플, 일찍: {isEarly}");
                 }
                 else
@@ -234,513 +231,6 @@ namespace GRC_judge
             {
                 // 조용히 실패 (너무 많은 로그 방지)
             }
-        }
-
-        /// <summary>
-        /// 메서드 정보로부터 판정 정보 추출 시도
-        /// </summary>
-        private static void TryExtractFromMethod(MethodBase method, object result, Type resultType)
-        {
-            // 반환값이 enum인 경우
-            if (resultType.IsEnum)
-            {
-                string enumValue = result.ToString();
-                if (Enum.TryParse<JudgeGrade>(enumValue, true, out JudgeGrade grade))
-                {
-                    JudgeResult judgeResult = new JudgeResult(grade, 0, false);
-                    GRCJudgeMod.GetStatistics().AddJudge(judgeResult);
-                    MelonLogger.Msg($"[판정] {grade} (메서드: {method.Name})");
-                }
-            }
-            // 반환값이 정수인 경우 (0=Perfect, 1=Great, 2=Good, 3=Miss 등)
-            else if (result is int intValue)
-            {
-                JudgeGrade? grade = ConvertIntToJudgeGrade(intValue);
-                if (grade.HasValue)
-                {
-                    JudgeResult judgeResult = new JudgeResult(grade.Value, 0, false);
-                    GRCJudgeMod.GetStatistics().AddJudge(judgeResult);
-                    MelonLogger.Msg($"[판정] {grade.Value} (값: {intValue}, 메서드: {method.Name})");
-                }
-            }
-        }
-
-        /// <summary>
-        /// 정수를 JudgeGrade로 변환
-        /// </summary>
-        private static JudgeGrade? ConvertIntToJudgeGrade(int value)
-        {
-            // 일반적인 매핑: 0=Perfect, 1=Great, 2=Good, 3=Miss
-            switch (value)
-            {
-                case 0: return JudgeGrade.Perfect;
-                case 1: return JudgeGrade.Great;
-                case 2: return JudgeGrade.Good;
-                case 3: return JudgeGrade.Miss;
-                default: return null;
-            }
-        }
-
-        /// <summary>
-        /// 판정 등급 추출
-        /// </summary>
-        private static JudgeGrade? ExtractJudgeGrade(object result, Type resultType)
-        {
-            string[] possibleFields = { "Grade", "JudgeGrade", "Result", "JudgeResult", "Type", "JudgeType", "Judge" };
-            
-            // Field 검색
-            foreach (var fieldName in possibleFields)
-            {
-                FieldInfo field = GetCachedField(resultType, fieldName);
-                if (field != null)
-                {
-                    object value = field.GetValue(result);
-                    if (value != null)
-                    {
-                        if (TryParseJudgeGrade(value, out JudgeGrade grade))
-                            return grade;
-                    }
-                }
-            }
-
-            // Property 검색
-            foreach (var propName in possibleFields)
-            {
-                PropertyInfo prop = GetCachedProperty(resultType, propName);
-                if (prop != null)
-                {
-                    object value = prop.GetValue(result);
-                    if (value != null)
-                    {
-                        if (TryParseJudgeGrade(value, out JudgeGrade grade))
-                            return grade;
-                    }
-                }
-            }
-
-            return null;
-        }
-
-        /// <summary>
-        /// JudgeGrade 파싱 시도
-        /// </summary>
-        private static bool TryParseJudgeGrade(object value, out JudgeGrade grade)
-        {
-            grade = JudgeGrade.Miss;
-
-            if (value is JudgeGrade directGrade)
-            {
-                grade = directGrade;
-                return true;
-            }
-
-            if (value is int intValue)
-            {
-                JudgeGrade? converted = ConvertIntToJudgeGrade(intValue);
-                if (converted.HasValue)
-                {
-                    grade = converted.Value;
-                    return true;
-                }
-            }
-
-            string valueStr = value.ToString();
-            if (Enum.TryParse<JudgeGrade>(valueStr, true, out grade))
-            {
-                return true;
-            }
-
-            return false;
-        }
-
-        /// <summary>
-        /// 시간 차이 추출
-        /// </summary>
-        private static int ExtractTimeDifference(object result, Type resultType)
-        {
-            string[] possibleFields = { "TimeDifference", "Difference", "Delta", "Offset", "Diff", "TimeDiff" };
-            
-            foreach (var fieldName in possibleFields)
-            {
-                FieldInfo field = GetCachedField(resultType, fieldName);
-                if (field != null)
-                {
-                    object value = field.GetValue(result);
-                    if (value is int intValue) return intValue;
-                    if (value is float floatValue) return (int)floatValue;
-                }
-
-                PropertyInfo prop = GetCachedProperty(resultType, fieldName);
-                if (prop != null)
-                {
-                    object value = prop.GetValue(result);
-                    if (value is int intValue) return intValue;
-                    if (value is float floatValue) return (int)floatValue;
-                }
-            }
-
-            return 0;
-        }
-
-        /// <summary>
-        /// 일찍 눌렀는지 여부 추출
-        /// </summary>
-        private static bool ExtractIsEarly(object result, Type resultType)
-        {
-            string[] possibleFields = { "IsEarly", "Early", "IsBefore", "Before", "IsTooEarly" };
-            
-            foreach (var fieldName in possibleFields)
-            {
-                FieldInfo field = GetCachedField(resultType, fieldName);
-                if (field != null)
-                {
-                    object value = field.GetValue(result);
-                    if (value is bool boolValue) return boolValue;
-                }
-
-                PropertyInfo prop = GetCachedProperty(resultType, fieldName);
-                if (prop != null)
-                {
-                    object value = prop.GetValue(result);
-                    if (value is bool boolValue) return boolValue;
-                }
-            }
-
-            return false;
-        }
-
-        /// <summary>
-        /// num 판정인지 확인
-        /// </summary>
-        private static bool IsNumJudgment(object onJudgeParam, Type onJudgeParamType)
-        {
-            if (onJudgeParam == null || onJudgeParamType == null) return false;
-            
-            // noteType, noteTypeId, type 등의 필드에서 num 확인
-            string[] possibleTypeFields = { "noteType", "NoteType", "noteTypeId", "NoteTypeId", "type", "Type", "note_type", "note_type_id" };
-            
-            foreach (var fieldName in possibleTypeFields)
-            {
-                FieldInfo field = GetCachedField(onJudgeParamType, fieldName);
-                if (field != null)
-                {
-                    try
-                    {
-                        object value = field.GetValue(onJudgeParam);
-                        if (value != null)
-                        {
-                            string valueStr = value.ToString().ToUpper();
-                            // num 판정인지 확인
-                            if (valueStr.Contains("NUM") || valueStr == "NUM")
-                            {
-                                return true;
-                            }
-                        }
-                    }
-                    catch { }
-                }
-                
-                PropertyInfo prop = GetCachedProperty(onJudgeParamType, fieldName);
-                if (prop != null && prop.CanRead)
-                {
-                    try
-                    {
-                        object value = prop.GetValue(onJudgeParam);
-                        if (value != null)
-                        {
-                            string valueStr = value.ToString().ToUpper();
-                            if (valueStr.Contains("NUM") || valueStr == "NUM")
-                            {
-                                return true;
-                            }
-                        }
-                    }
-                    catch { }
-                }
-            }
-            
-            return false;
-        }
-
-        /// <summary>
-        /// JudgeGrade를 정수로 변환
-        /// </summary>
-        private static int ConvertJudgeGradeToInt(JudgeGrade grade)
-        {
-            switch (grade)
-            {
-                case JudgeGrade.Perfect: return 0;
-                case JudgeGrade.Great: return 1;
-                case JudgeGrade.Good: return 2;
-                case JudgeGrade.Miss: return 3;
-                default: return 0;
-            }
-        }
-
-        /// <summary>
-        /// onJudgeMent 메서드 Prefix 후킹 (OnJudgeParam의 judgeType 조작)
-        /// </summary>
-        public static void OnJudgeMentPrefix(MethodBase __originalMethod, object[] __args)
-        {
-            // 파라미터에서 OnJudgeParam 찾기
-            object onJudgeParam = null;
-            Type onJudgeParamType = null;
-            
-            if (__args != null)
-            {
-                foreach (var arg in __args)
-                {
-                    if (arg != null)
-                    {
-                        Type argType = arg.GetType();
-                        
-                        if (argType.Name == "OnJudgeParam" || 
-                            argType.FullName != null && argType.FullName.Contains("OnJudgeParam") ||
-                            argType.Name.Contains("Judge") && argType.Name.Contains("Param"))
-                        {
-                            onJudgeParam = arg;
-                            onJudgeParamType = argType;
-                            break;
-                        }
-                    }
-                }
-            }
-            
-            // 판정 조작이 활성화되어 있고 강제 판정이 설정된 경우
-            if (enableJudgeManipulation && forcedJudgeGrade.HasValue && onJudgeParam != null)
-            {
-                // num 판정이면 조작하지 않음
-                if (IsNumJudgment(onJudgeParam, onJudgeParamType))
-                {
-                    return;
-                }
-                
-                try
-                {
-                    bool manipulationSuccess = false;
-                    
-                    // 1. 필드에서 조작 시도
-                    string[] possibleFieldNames = { 
-                        "judgeType", "JudgeType", "judge_type", "type", "Type", 
-                        "result", "Result", "judge", "Judge", "grade", "Grade",
-                        "judgeGrade", "JudgeGrade", "judgeResult", "JudgeResult"
-                    };
-                    
-                    foreach (var fieldName in possibleFieldNames)
-                    {
-                        FieldInfo field = GetCachedField(onJudgeParamType, fieldName);
-                        if (field != null)
-                        {
-                            Type fieldType = field.FieldType;
-
-                            if (fieldType.IsEnum)
-                            {
-                                object targetVal = GetCachedEnumTarget(fieldType, forcedJudgeGrade.Value, allowPartial: true);
-                                if (targetVal != null)
-                                {
-                                    field.SetValue(onJudgeParam, targetVal);
-                                    manipulationSuccess = true;
-                                }
-                            }
-                            else if (fieldType == typeof(int))
-                            {
-                                int judgeValue = ConvertJudgeGradeToInt(forcedJudgeGrade.Value);
-                                field.SetValue(onJudgeParam, judgeValue);
-                                manipulationSuccess = true;
-                            }
-
-                            if (manipulationSuccess) break;
-                        }
-                    }
-
-                    // 2. 프로퍼티에서도 조작 시도
-                    if (!manipulationSuccess)
-                    {
-                        foreach (var propName in possibleFieldNames)
-                        {
-                            PropertyInfo prop = GetCachedProperty(onJudgeParamType, propName);
-                            if (prop != null && prop.CanWrite)
-                            {
-                                Type propType = prop.PropertyType;
-
-                                if (propType.IsEnum)
-                                {
-                                    object targetVal = GetCachedEnumTarget(propType, forcedJudgeGrade.Value, allowPartial: true);
-                                    if (targetVal != null)
-                                    {
-                                        prop.SetValue(onJudgeParam, targetVal);
-                                        manipulationSuccess = true;
-                                    }
-                                }
-                                else if (propType == typeof(int))
-                                {
-                                    int judgeValue = ConvertJudgeGradeToInt(forcedJudgeGrade.Value);
-                                    prop.SetValue(onJudgeParam, judgeValue);
-                                    manipulationSuccess = true;
-                                }
-                                
-                                if (manipulationSuccess) break;
-                            }
-                        }
-                    }
-                }
-                catch (Exception ex)
-                {
-                    MelonLogger.Error($"onJudgeMent 판정 조작 중 오류: {ex}");
-                }
-            }
-        }
-
-        /// <summary>
-        /// onJudgeMent 메서드 Postfix 후킹 (OnJudgeParam에서 판정 정보 추출 및 모니터링)
-        /// </summary>
-        public static void OnJudgeMentPostfix(MethodBase __originalMethod, object[] __args)
-        {
-            try
-            {
-                // 파라미터에서 OnJudgeParam 찾기
-                object onJudgeParam = null;
-                foreach (var arg in __args)
-                {
-                    if (arg != null)
-                    {
-                        Type argType = arg.GetType();
-                        if (argType.Name == "OnJudgeParam" || argType.FullName.Contains("OnJudgeParam"))
-                        {
-                            onJudgeParam = arg;
-                            break;
-                        }
-                    }
-                }
-
-                if (onJudgeParam == null) return;
-                
-                // num 판정이면 조작하지 않음
-                Type paramObjType = onJudgeParam.GetType();
-                if (IsNumJudgment(onJudgeParam, paramObjType))
-                {
-                    return;
-                }
-                
-                // Postfix에서도 다시 조작 시도 (Prefix에서 실패했을 경우를 대비)
-                if (enableJudgeManipulation && forcedJudgeGrade.HasValue)
-                {
-                    FieldInfo[] fields = GetCachedAllFields(paramObjType);
-
-                    foreach (var field in fields)
-                    {
-                        if (field.FieldType.IsEnum)
-                        {
-                            try
-                            {
-                                object targetVal = GetCachedEnumTarget(field.FieldType, forcedJudgeGrade.Value, allowPartial: true);
-                                if (targetVal != null)
-                                {
-                                    field.SetValue(onJudgeParam, targetVal);
-                                }
-                            }
-                            catch { }
-                        }
-                    }
-                }
-
-                Type paramType = onJudgeParam.GetType();
-                
-                // judgeType 필드에서 판정 등급 추출
-                FieldInfo judgeTypeField = GetCachedField(paramType, "judgeType");
-                if (judgeTypeField != null)
-                {
-                    object judgeTypeValue = judgeTypeField.GetValue(onJudgeParam);
-                    if (judgeTypeValue != null)
-                    {
-                        JudgeGrade? grade = TryParseJudgeGradeFromObject(judgeTypeValue);
-                        
-                        if (grade.HasValue)
-                        {
-                            // 시간 차이 추출 시도
-                            int timeDifference = 0;
-                            bool isEarly = false;
-                            
-                            // OnJudgeParam에서 시간 관련 필드 찾기
-                            FieldInfo[] fields = GetCachedAllFields(paramType);
-                            foreach (var field in fields)
-                            {
-                                string fieldName = field.Name.ToLower();
-                                if (fieldName.Contains("time") || fieldName.Contains("diff") || fieldName.Contains("delta"))
-                                {
-                                    object value = field.GetValue(onJudgeParam);
-                                    if (value is int intVal) timeDifference = Math.Abs(intVal);
-                                    else if (value is float floatVal) timeDifference = (int)Math.Abs(floatVal);
-                                }
-                                else if (fieldName.Contains("early") || fieldName.Contains("before"))
-                                {
-                                    object value = field.GetValue(onJudgeParam);
-                                    if (value is bool boolVal) isEarly = boolVal;
-                                }
-                            }
-                            
-                            JudgeResult result = new JudgeResult(grade.Value, timeDifference, isEarly);
-                            GRCJudgeMod.GetStatistics().AddJudge(result);
-                            
-                            if (GRCJudgeMod.DebugMod)
-                            {
-                                MelonLogger.Msg($"[판정] onJudgeMent -> {grade.Value}, 차이: {timeDifference} 샘플, 일찍: {isEarly}");
-                            }
-                        }
-                    }
-                }
-            }
-            catch (Exception ex)
-            {
-                // 조용히 실패 (너무 많은 로그 방지)
-                MelonLogger.Warning($"onJudgeMent 후킹 중 오류: {ex.Message}");
-            }
-        }
-
-        /// <summary>
-        /// 객체에서 JudgeGrade 파싱 시도 (Enum, int, string 등 다양한 타입 지원)
-        /// </summary>
-        private static JudgeGrade? TryParseJudgeGradeFromObject(object value)
-        {
-            if (value == null) return null;
-
-            // 직접 JudgeGrade인 경우
-            if (value is JudgeGrade directGrade)
-            {
-                return directGrade;
-            }
-
-            // int인 경우
-            if (value is int intValue)
-            {
-                return ConvertIntToJudgeGrade(intValue);
-            }
-
-            // Enum인 경우
-            if (value.GetType().IsEnum)
-            {
-                string enumStr = value.ToString();
-                if (Enum.TryParse<JudgeGrade>(enumStr, true, out JudgeGrade grade))
-                {
-                    return grade;
-                }
-                
-                // Enum 값이 Perfect, Great, Good, Miss와 유사한지 확인
-                string upperStr = enumStr.ToUpper();
-                if (upperStr.Contains("PERFECT")) return JudgeGrade.Perfect;
-                if (upperStr.Contains("GREAT")) return JudgeGrade.Great;
-                if (upperStr.Contains("GOOD")) return JudgeGrade.Good;
-                if (upperStr.Contains("MISS") || upperStr.Contains("BAD")) return JudgeGrade.Miss;
-            }
-
-            // 문자열인 경우
-            string valueStr = value.ToString();
-            if (Enum.TryParse<JudgeGrade>(valueStr, true, out JudgeGrade parsedGrade))
-            {
-                return parsedGrade;
-            }
-
-            return null;
         }
     }
 }

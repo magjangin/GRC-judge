@@ -92,6 +92,8 @@
     <Compile Include="JudgeResult.cs" />
     <Compile Include="JudgeStatistics.cs" />
     <Compile Include="JudgeHooks.cs" />
+    <Compile Include="JudgeHooks.OnJudgeMent.cs" />
+    <Compile Include="JudgeHooks.Extraction.cs" />
     <Compile Include="JudgeRecordBlockHook.cs" />
     <Compile Include="GRCJudgeMod.cs" />
     <Compile Include="Properties\AssemblyInfo.cs" />
