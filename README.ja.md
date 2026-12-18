@@ -70,4 +70,4 @@
 
 ## ドキュメント
 
-- 分析ドキュメント: `docs/ANALYSIS.md`
+- 分析ドキュメント: [`GRC 판정 조작모드-ja/ANALYSIS.md`](GRC%20판정%20조작모드-ja/ANALYSIS.md)

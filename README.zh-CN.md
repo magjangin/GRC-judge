@@ -70,4 +70,4 @@
 
 ## 文档
 
-- 分析文档：`docs/ANALYSIS.md`
+- 分析文档：[`GRC 판정 조작모드-zh-CN/ANALYSIS.md`](GRC%20판정%20조작모드-zh-CN/ANALYSIS.md)

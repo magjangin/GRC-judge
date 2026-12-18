@@ -1,3 +1,5 @@
+[한국어](../GRC%20판정%20조작모드/ANALYSIS.md) · [English](../GRC%20판정%20조작모드-en/ANALYSIS.md) · [日本語](../GRC%20판정%20조작모드-ja/ANALYSIS.md) · [简体中文](../GRC%20판정%20조작모드-zh-CN/ANALYSIS.md)
+
 # GRC judge 분석 문서
 
 이 문서는 `GRC judge` 모드의 내부 동작을 **코드 기준으로 상세 분석**한 문서입니다.

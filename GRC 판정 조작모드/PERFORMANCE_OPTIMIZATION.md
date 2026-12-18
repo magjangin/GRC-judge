@@ -1,3 +1,5 @@
+[한국어](../GRC%20판정%20조작모드/PERFORMANCE_OPTIMIZATION.md) · [English](../GRC%20판정%20조작모드-en/PERFORMANCE_OPTIMIZATION.md) · [日本語](../GRC%20판정%20조작모드-ja/PERFORMANCE_OPTIMIZATION.md) · [简体中文](../GRC%20판정%20조작모드-zh-CN/PERFORMANCE_OPTIMIZATION.md)
+
 # GRC Judge Mod - 성능 최적화 가이드
 
 이 문서는 로컬 모드 환경에서 **성능 최적화 기법, 병목 분석, 튜닝 전략**을 다룹니다.

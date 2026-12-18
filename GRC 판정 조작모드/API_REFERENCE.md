@@ -1,3 +1,5 @@
+[한국어](../GRC%20판정%20조작모드/API_REFERENCE.md) · [English](../GRC%20판정%20조작모드-en/API_REFERENCE.md) · [日本語](../GRC%20판정%20조작모드-ja/API_REFERENCE.md) · [简体中文](../GRC%20판정%20조작모드-zh-CN/API_REFERENCE.md)
+
 # GRC Judge Mod - API 레퍼런스
 
 이 문서는 **GRC Judge Mod의 공개 API, 클래스, 메서드**를 완전히 정리한 API 레퍼런스입니다.

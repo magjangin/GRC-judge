@@ -1,3 +1,5 @@
+[한국어](../GRC%20판정%20조작모드/STATISTICS_GUIDE.md) · [English](../GRC%20판정%20조작모드-en/STATISTICS_GUIDE.md) · [日本語](../GRC%20판정%20조작모드-ja/STATISTICS_GUIDE.md) · [简体中文](../GRC%20판정%20조작모드-zh-CN/STATISTICS_GUIDE.md)
+
 # GRC Judge Mod - 통계 분석 가이드
 
 이 문서는 **판정 데이터 분석, 시각화, 인사이트 도출** 방법을 다룹니다.

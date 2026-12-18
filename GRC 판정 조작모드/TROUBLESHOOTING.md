@@ -1,3 +1,5 @@
+[한국어](../GRC%20판정%20조작모드/TROUBLESHOOTING.md) · [English](../GRC%20판정%20조작모드-en/TROUBLESHOOTING.md) · [日本語](../GRC%20판정%20조작모드-ja/TROUBLESHOOTING.md) · [简体中文](../GRC%20판정%20조작모드-zh-CN/TROUBLESHOOTING.md)
+
 # GRC Judge Mod - 트러블슈팅 및 디버깅 가이드
 
 이 문서는 **일반적인 문제, 원인 분석, 해결 방법**을 정리한 포괄적인 트러블슈팅 가이드입니다.

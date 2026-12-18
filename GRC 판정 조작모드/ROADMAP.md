@@ -1,3 +1,5 @@
+[한국어](../GRC%20판정%20조작모드/ROADMAP.md) · [English](../GRC%20판정%20조작모드-en/ROADMAP.md) · [日本語](../GRC%20판정%20조작모드-ja/ROADMAP.md) · [简体中文](../GRC%20판정%20조작모드-zh-CN/ROADMAP.md)
+
 # GRC Judge Mod - 개선 로드맵 및 향후 방향
 
 이 문서는 **프로젝트의 개발 로드맵, 기술 부채, 향후 계획**을 정리합니다.

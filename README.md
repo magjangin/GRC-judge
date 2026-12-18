@@ -68,7 +68,7 @@
 
 ## 문서
 
-- 분석 문서: `docs/ANALYSIS.md`
+- 분석 문서: [GRC 판정 조작모드/ANALYSIS.md](GRC%20판정%20조작모드/ANALYSIS.md)
 
 
 

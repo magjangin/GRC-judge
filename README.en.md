@@ -70,4 +70,4 @@ The location of the settings file may vary by MelonLoader version, but it is usu
 
 ## Documentation
 
-- Analysis document: `docs/ANALYSIS.md`
+- Analysis document: [`GRC 판정 조작모드-en/ANALYSIS.md`](GRC%20판정%20조작모드-en/ANALYSIS.md)

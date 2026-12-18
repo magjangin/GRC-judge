@@ -1,3 +1,5 @@
+[한국어](../GRC%20판정%20조작모드/ARCHITECTURE.md) · [English](../GRC%20판정%20조작모드-en/ARCHITECTURE.md) · [日本語](../GRC%20판정%20조작모드-ja/ARCHITECTURE.md) · [简体中文](../GRC%20판정%20조작모드-zh-CN/ARCHITECTURE.md)
+
 # GRC Judge Mod - 아키텍처 상세 분석
 
 이 문서는 GRC Judge 모드의 **시스템 아키텍처, 구성요소, 상호작용**을 상세히 분석합니다.

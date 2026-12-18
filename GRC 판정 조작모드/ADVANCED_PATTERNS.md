@@ -1,3 +1,5 @@
+[한국어](../GRC%20판정%20조작모드/ADVANCED_PATTERNS.md) · [English](../GRC%20판정%20조작모드-en/ADVANCED_PATTERNS.md) · [日本語](../GRC%20판정%20조작모드-ja/ADVANCED_PATTERNS.md) · [简体中文](../GRC%20판정%20조작모드-zh-CN/ADVANCED_PATTERNS.md)
+
 # GRC Judge Mod - 고급 패턴 및 확장성 가이드
 
 이 문서는 **고급 기술, 확장 패턴, 커스터마이제이션** 방법을 설명합니다.
